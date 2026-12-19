@@ -11,7 +11,7 @@ repositories {
 }
 
 dependencies {
-    implementation platform('run.halo.tools.platform:plugin:2.24.0')
+    implementation platform('run.halo.tools.platform:plugin:2.28.0')
     compileOnly 'run.halo.app:api'
 
     implementation platform('software.amazon.awssdk:bom:2.46.13')
@@ -47,7 +47,7 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.register('processUiResources', Copy) {
     from project(':console').layout.buildDirectory.dir('dist')
-    into layout.buildDirectory.dir('resources/main/console')
+    into layout.buildDirectory.dir('resources/main/ui')
     dependsOn project(':console').tasks.named('assemble')
     shouldRunAfter tasks.named('processResources')
 }
@@ -61,7 +61,8 @@ tasks.named('generatePluginComponentsIdx') {
 }
 
 halo {
-    version = '2.24'
+    imageName = 'halohub/halo'
+    version = '2.28.0'
 }
 
 
