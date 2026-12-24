@@ -11,14 +11,19 @@ import {
   VEntity,
   VEntityContainer,
   VEntityField,
+  VFilterBar,
+  VFilterDropdown,
   VLoading,
   VModal,
   VPageHeader,
-  VSpace,
+  VPageShell,
   VStatusDot,
   VTag,
+  type FilterDropdownItem,
+  type FilterDropdownValue,
 } from "@halo-dev/components";
 import { computed, getCurrentInstance, onMounted, ref, watch } from "vue";
+import CarbonChevronDown from "~icons/carbon/chevron-down";
 import CarbonFolderDetailsReference from "~icons/carbon/folder-details-reference";
 import IconErrorWarning from "~icons/ri/error-warning-line";
 
@@ -41,12 +46,11 @@ const policyName = ref<string>("");
 const page = ref(1);
 const size = ref(50);
 const selectedGroup = ref("");
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const policyOptions = ref<{ label: string; value: string; attrs: any }[]>([
+const policyOptions = ref<{ label: string; value: string; disabled?: boolean }[]>([
   {
     label: "请选择存储策略",
     value: "",
-    attrs: { disabled: true },
+    disabled: true,
   },
 ]);
 const defaultGroup = ref<Group>({
@@ -80,11 +84,13 @@ const isFetchingPolicies = ref(true);
 
 const linkTips = ref("");
 const linkFailedTable = ref<LinkResultItem[]>([]);
-const linkedStatusItems: { label: string; value?: boolean }[] = [{ label: "全部" }, { label: "未关联", value: true }];
+const linkedStatusOptions: FilterDropdownItem[] = [{ label: "未关联", value: true }];
+const pageSizeOptions = [20, 50, 100, 200];
 
 // action state
 const checkedAll = ref(false);
-const selectedLinkedStatusItem = ref<boolean | undefined>(linkedStatusItems[0].value);
+const selectedLinkedStatusItem = ref<FilterDropdownValue | undefined>(undefined);
+const unlinkedFilter = computed(() => (selectedLinkedStatusItem.value === true ? true : undefined));
 
 const emptyTips = computed(() => {
   if (isFetchingPolicies.value) {
@@ -123,14 +129,14 @@ const fetchPolicies = async () => {
         {
           label: "请选择存储策略",
           value: "",
-          attrs: { disabled: true },
+          disabled: true,
         },
       ];
       data.forEach((policy: Policy) => {
         policyOptions.value.push({
           label: policy.spec.displayName,
           value: policy.metadata.name,
-          attrs: {},
+          disabled: false,
         });
       });
     }
@@ -168,7 +174,7 @@ const fetchObjects = async () => {
       pageSize: size.value,
       continuationToken: s3Objects.value.currentToken,
       continuationObject: s3Objects.value.currentContinuationObject,
-      unlinked: selectedLinkedStatusItem.value,
+      unlinked: unlinkedFilter.value,
       filePrefix: filePrefix.value,
     });
     if (status === 200) {
@@ -244,8 +250,7 @@ const handleFirstPage = () => {
   fetchObjects();
 };
 
-const handleModalClose = () => {
-  isShowModal.value = false;
+const handleModalClosed = () => {
   fetchObjects();
 };
 
@@ -274,67 +279,82 @@ watch(selectedLinkedStatusItem, handleFirstPage);
 </script>
 
 <template>
-  <VPageHeader title="关联S3文件">
-    <template #icon>
-      <CarbonFolderDetailsReference class=":uno: mr-2 self-center" />
+  <VPageShell>
+    <template #header>
+      <VPageHeader title="关联S3文件">
+        <template #icon>
+          <CarbonFolderDetailsReference class=":uno: size-control-icon-md" />
+        </template>
+      </VPageHeader>
     </template>
-  </VPageHeader>
-  <div class=":uno: m-0 md:m-4">
-    <VCard :body-class="['!p-0']">
-      <template #header>
-        <div class=":uno: block w-full bg-gray-50 px-4 py-3">
-          <div class=":uno: relative flex flex-col flex-wrap items-start gap-4 sm:flex-row sm:items-center">
-            <div class=":uno: hidden items-center sm:flex">
-              <input v-model="checkedAll" type="checkbox" @change="handleCheckAllChange" />
-            </div>
-            <div class=":uno: w-full flex flex-1 items-center sm:w-auto">
-              <div v-if="!selectedFiles.length" class=":uno: flex flex-wrap items-center gap-2">
-                <span class=":uno: whitespace-nowrap">存储策略:</span>
-                <FormKit
+    <VCard flush>
+      <template #toolbar>
+        <div class=":uno: flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div class=":uno: flex flex-wrap gap-2 min-w-0 items-center">
+            <input
+              v-model="checkedAll"
+              type="checkbox"
+              class=":uno: disabled:opacity-disabled accent-primary size-control-icon-sm cursor-pointer"
+              aria-label="全选"
+              :disabled="!s3Objects.objects?.length || isFetching"
+              @change="handleCheckAllChange"
+            />
+            <div class=":uno: flex-1 min-w-0 relative sm:flex-none sm:w-48">
+              <div
+                class=":uno: pr-control-x-sm border border-input rounded-base border-solid bg-surface flex gap-1 h-control-md transition-all items-center overflow-hidden focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
+              >
+                <select
                   id="policyChoose"
                   v-model="policyName"
-                  outer-class="!p-0"
-                  style="min-width: 10rem"
-                  name="policyName"
-                  type="select"
-                  :options="policyOptions"
+                  class=":uno: text-control-md text-foreground py-0 pl-control-x-md pr-0 appearance-none outline-none bg-transparent flex-1 h-full min-w-0 cursor-pointer bg-none"
+                  aria-label="存储策略"
                   @change="handleFirstPage"
-                ></FormKit>
-                <icon-error-warning v-if="!policyName" class=":uno: text-red-500" />
-                <SearchInput
-                  v-if="policyName"
-                  v-model="filePrefixBind"
-                  placeholder="请输入文件名前缀搜索"
-                  @update:model-value="handleFirstPage"
-                ></SearchInput>
+                >
+                  <option
+                    v-for="option in policyOptions"
+                    :key="option.value"
+                    :value="option.value"
+                    :disabled="option.disabled"
+                  >
+                    {{ option.label }}
+                  </option>
+                </select>
+                <CarbonChevronDown
+                  class=":uno: text-foreground-muted flex-none size-control-icon-sm pointer-events-none"
+                />
               </div>
-              <VSpace v-else>
-                <VButton type="primary" @click="handleLink"> 关联 </VButton>
-              </VSpace>
             </div>
-            <VSpace spacing="lg" class=":uno: flex-wrap">
-              <FilterCleanButton
-                v-if="selectedLinkedStatusItem != linkedStatusItems[0].value"
-                @click="selectedLinkedStatusItem = linkedStatusItems[0].value"
-              />
-              <FilterDropdown
+            <IconErrorWarning v-if="!policyName" class=":uno: text-danger shrink-0 size-control-icon-md" />
+            <SearchInput
+              v-if="policyName"
+              v-model="filePrefixBind"
+              placeholder="请输入文件名前缀搜索"
+              @update:model-value="handleFirstPage"
+            ></SearchInput>
+            <VButton v-if="selectedFiles.length" color="primary" @click="handleLink">关联</VButton>
+          </div>
+          <div class=":uno: flex flex-wrap gap-2 items-center">
+            <VFilterBar>
+              <VFilterDropdown
                 v-model="selectedLinkedStatusItem"
-                :label="$t('core.common.filters.labels.status')"
-                :items="linkedStatusItems"
+                :label="t('core.common.filters.labels.status')"
+                :options="linkedStatusOptions"
+                show-clear-option
+                clear-label="全部"
               />
-
-              <div class=":uno: flex flex-row gap-2">
-                <div class=":uno: group cursor-pointer rounded p-1 hover:bg-gray-200" @click="fetchObjects()">
-                  <IconRefreshLine
-                    v-tooltip="$t('core.common.buttons.refresh')"
-                    :class="{
-                      ':uno: animate-spin text-gray-900': isFetching,
-                    }"
-                    class=":uno: h-4 w-4 text-gray-600 group-hover:text-gray-900"
-                  />
-                </div>
-              </div>
-            </VSpace>
+            </VFilterBar>
+            <VButton
+              :label="t('core.common.buttons.refresh')"
+              variant="ghost"
+              shape="circle"
+              size="sm"
+              :loading="isFetching"
+              @click="fetchObjects()"
+            >
+              <template #icon>
+                <IconRefreshLine />
+              </template>
+            </VButton>
           </div>
         </div>
       </template>
@@ -346,33 +366,40 @@ watch(selectedLinkedStatusItem, handleFirstPage);
       </Transition>
 
       <Transition v-else appear name="fade">
-        <div class=":uno: box-border h-full w-full">
-          <div style="padding: 0.5rem 1rem 0">
-            <span class=":uno: mb-1 ml-1 block text-sm text-gray-500"> 关联后所加入的分组 </span>
-            <div class=":uno: grid grid-cols-2 mb-5 gap-x-2 gap-y-3 2xl:grid-cols-6 lg:grid-cols-4 md:grid-cols-3">
+        <div class=":uno: h-full w-full box-border">
+          <div class=":uno: px-4 pt-2">
+            <span class=":uno: text-sm text-foreground-muted mb-1 ml-1 block">关联后所加入的分组</span>
+            <div
+              class=":uno: mb-5 gap-x-2 gap-y-3 grid grid-cols-1 2xl:grid-cols-6 lg:grid-cols-4 md:grid-cols-3 sm:grid-cols-2"
+            >
               <button
                 v-for="(group, index) in [defaultGroup, ...customGroups]"
                 :key="index"
                 type="button"
-                class=":uno: h-full w-full inline-flex items-center gap-2 border border-gray-200 rounded-md bg-white px-3 py-2.5 text-sm text-gray-800 font-medium hover:bg-gray-50 hover:shadow-sm"
-                :class="{
-                  ':uno: !bg-gray-100 shadow-sm': group.metadata.name === selectedGroup,
-                }"
+                class=":uno: text-sm text-foreground font-medium px-3 py-2.5 text-left border border-border rounded-base inline-flex gap-2 h-full w-full items-center"
+                :class="
+                  group.metadata.name === selectedGroup
+                    ? ':uno: bg-surface-selected'
+                    : ':uno: bg-surface hover:bg-surface-hover'
+                "
                 @click="selectedGroup = group.metadata.name"
               >
-                <div class=":uno: w-full inline-flex flex-1 gap-x-2 break-all text-left">
+                <div class=":uno: inline-flex flex-1 gap-x-2 min-w-0 break-all items-center">
                   <slot name="text">
                     {{ group?.spec.displayName }}
                   </slot>
                   <VStatusDot
                     v-if="group?.metadata.deletionTimestamp"
-                    v-tooltip="$t('core.common.status.deleting')"
-                    state="warning"
+                    color="warning"
                     animate
+                    :label="t('core.common.status.deleting')"
                   />
                 </div>
                 <div class=":uno: flex-none">
-                  <IconCheckboxCircle v-if="group.metadata.name === selectedGroup" class=":uno: text-primary" />
+                  <IconCheckboxCircle
+                    v-if="group.metadata.name === selectedGroup"
+                    class=":uno: text-primary size-control-icon-md"
+                  />
                 </div>
               </button>
             </div>
@@ -380,7 +407,13 @@ watch(selectedLinkedStatusItem, handleFirstPage);
           <VEntityContainer>
             <VEntity v-for="(file, index) in s3Objects.objects" :key="index" :is-selected="checkSelection(file)">
               <template #checkbox>
-                <input v-model="selectedFiles" :value="file.key || ''" :disabled="file.isLinked" type="checkbox" />
+                <input
+                  v-model="selectedFiles"
+                  :value="file.key || ''"
+                  :disabled="file.isLinked"
+                  type="checkbox"
+                  class=":uno: disabled:opacity-disabled accent-primary size-control-icon-sm cursor-pointer"
+                />
               </template>
               <template #start>
                 <VEntityField>
@@ -398,14 +431,16 @@ watch(selectedLinkedStatusItem, handleFirstPage);
               <template #end>
                 <VEntityField>
                   <template #description>
-                    <VTag :theme="file.isLinked ? 'default' : 'primary'">
+                    <VTag :color="file.isLinked ? 'neutral' : 'primary'" variant="soft" size="sm">
                       {{ file.isLinked ? "已关联" : "未关联" }}
                     </VTag>
                   </template>
                 </VEntityField>
                 <VEntityField>
                   <template #description>
-                    <VButton :disabled="file.isLinked || false" @click="selectOneAndLink(file)"> 关联 </VButton>
+                    <VButton size="sm" :disabled="file.isLinked || false" @click="selectOneAndLink(file)">
+                      关联
+                    </VButton>
                   </template>
                 </VEntityField>
               </template>
@@ -415,76 +450,85 @@ watch(selectedLinkedStatusItem, handleFirstPage);
       </Transition>
 
       <template #footer>
-        <div class=":uno: justify-between bg-white sm:flex sm:items-center">
-          <div class=":uno: inline-flex items-center gap-5">
-            <span class=":uno: hidden text-xs text-gray-500 md:flex">共 {{ s3Objects.objects?.length }} 项数据</span>
-            <span class=":uno: hidden text-xs text-gray-500 md:flex"
+        <div class=":uno: flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div class=":uno: flex flex-wrap gap-x-5 gap-y-1 items-center">
+            <span class=":uno: text-xs text-foreground-muted">共 {{ s3Objects.objects?.length }} 项数据</span>
+            <span class=":uno: text-xs text-foreground-muted hidden md:inline"
               >已自动过滤文件夹对象，页面实际显示数量少为正常现象</span
             >
           </div>
-          <div class=":uno: inline-flex items-center gap-5">
-            <div class=":uno: inline-flex items-center gap-2">
-              <VButton :disabled="!policyName" @click="handleFirstPage">返回第一页</VButton>
+          <div class=":uno: flex flex-wrap gap-3 items-center">
+            <div class=":uno: flex flex-wrap gap-2 items-center">
+              <VButton size="sm" :disabled="!policyName" @click="handleFirstPage">返回第一页</VButton>
 
-              <span class=":uno: text-sm text-gray-500">第 {{ page }} 页</span>
+              <span class=":uno: text-sm text-foreground-muted whitespace-nowrap">第 {{ page }} 页</span>
 
-              <VButton :disabled="!s3Objects.hasMore || isFetching || !policyName" @click="handleNextPage">
+              <VButton
+                size="sm"
+                :disabled="!s3Objects.hasMore || isFetching || !policyName"
+                @click="handleNextPage"
+              >
                 下一页
               </VButton>
             </div>
-            <div class=":uno: inline-flex items-center gap-2">
-              <select
-                v-model="size"
-                class=":uno: rounded-base page-size-select h-8 border border-gray-300 border-solid px-2 pr-10 text-sm text-gray-800 outline-none"
-                @change="handleFirstPage"
+            <div class=":uno: inline-flex gap-2 items-center">
+              <div
+                class=":uno: pr-control-x-sm border border-input rounded-base border-solid bg-surface inline-flex gap-1 h-control-sm transition-all items-center overflow-hidden focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
               >
-                <option v-for="(sizeOption, index) in [20, 50, 100, 200]" :key="index" :value="sizeOption">
-                  {{ sizeOption }}
-                </option>
-              </select>
-              <span class=":uno: text-sm text-gray-500">条/页</span>
+                <select
+                  v-model.number="size"
+                  class=":uno: text-control-sm text-foreground py-0 pl-control-x-sm pr-0 appearance-none outline-none bg-transparent h-full cursor-pointer bg-none"
+                  aria-label="每页条数"
+                  @change="handleFirstPage"
+                >
+                  <option v-for="sizeOption in pageSizeOptions" :key="sizeOption" :value="sizeOption">
+                    {{ sizeOption }}
+                  </option>
+                </select>
+                <CarbonChevronDown
+                  class=":uno: text-foreground-muted flex-none size-control-icon-xs pointer-events-none"
+                />
+              </div>
+              <span class=":uno: text-sm text-foreground-muted">条/页</span>
             </div>
           </div>
         </div>
       </template>
     </VCard>
-  </div>
+  </VPageShell>
   <VModal
-    :visible="isShowModal"
+    v-model:visible="isShowModal"
     :fullscreen="false"
-    :title="'关联结果'"
-    :width="500"
+    title="关联结果"
+    width="min(500px, 100%)"
     :mount-to-body="true"
-    @close="handleModalClose"
+    @close="handleModalClosed"
   >
     <template #footer>
-      <VSpace>
-        <VButton :loading="isLinking" type="primary" @click="handleModalClose"> 确定 </VButton>
-      </VSpace>
+      <VButton :loading="isLinking" color="primary" @click="isShowModal = false">确定</VButton>
     </template>
     <div class=":uno: flex flex-col">
       {{ linkTips }}
-      <table v-if="linkFailedTable.length != 0">
-        <tr>
-          <th class=":uno: border border-black font-normal">失败对象</th>
-          <th class=":uno: border border-black font-normal">失败原因</th>
-        </tr>
-        <tr v-for="failedInfo in linkFailedTable" :key="failedInfo.objectKey">
-          <th class=":uno: border border-black font-normal">
-            {{ failedInfo.objectKey }}
-          </th>
-          <th class=":uno: border border-black font-normal">
-            {{ failedInfo.message }}
-          </th>
-        </tr>
-      </table>
+      <div v-if="linkFailedTable.length != 0" class=":uno: mt-3 overflow-x-auto">
+        <table class=":uno: text-sm text-left w-full border-collapse">
+          <thead>
+            <tr>
+              <th class=":uno: font-medium px-3 py-2 border border-border">失败对象</th>
+              <th class=":uno: font-medium px-3 py-2 border border-border">失败原因</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="failedInfo in linkFailedTable" :key="failedInfo.objectKey">
+              <td class=":uno: px-3 py-2 border border-border break-all">
+                {{ failedInfo.objectKey }}
+              </td>
+              <td class=":uno: px-3 py-2 border border-border break-all">
+                {{ failedInfo.message }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </VModal>
 </template>
-
-<style lang="scss" scoped>
-.page-size-select:focus {
-  --tw-border-opacity: 1;
-  border-color: rgba(var(--colors-primary), var(--tw-border-opacity));
-}
-</style>
