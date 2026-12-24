@@ -301,7 +301,7 @@ watch(selectedLinkedStatusItem, handleFirstPage);
             />
             <div class=":uno: flex-1 min-w-0 relative sm:flex-none sm:w-48">
               <div
-                class=":uno: pr-control-x-sm border border-input rounded-base border-solid bg-surface flex gap-1 h-control-md items-center focus-within:ring-2 focus-within:ring-ring"
+                class=":uno: pr-control-x-sm border border-input rounded-base border-solid bg-surface flex gap-1 h-control-md transition-all items-center overflow-hidden focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
               >
                 <select
                   id="policyChoose"
@@ -473,7 +473,7 @@ watch(selectedLinkedStatusItem, handleFirstPage);
             </div>
             <div class=":uno: inline-flex gap-2 items-center">
               <div
-                class=":uno: pr-control-x-sm border border-input rounded-base border-solid bg-surface inline-flex gap-1 h-control-sm items-center focus-within:ring-2 focus-within:ring-ring"
+                class=":uno: pr-control-x-sm border border-input rounded-base border-solid bg-surface inline-flex gap-1 h-control-sm transition-all items-center overflow-hidden focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
               >
                 <select
                   v-model.number="size"
